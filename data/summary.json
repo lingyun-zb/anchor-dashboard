@@ -469,7 +469,7 @@
     "orderValue": 389285,
     "leadOrderRate": 0.05555555555555555,
     "validOrderRate": 0.09090909090909091,
-    "totalCost": 22461.73,
+    "totalCost": 23486.98,
     "leadCost": 623.9369444444444,
     "validCost": 1020.9877272727273,
     "roi": 17.33103371823987
@@ -488,7 +488,7 @@
     "orderValue": 0,
     "leadOrderRate": 0,
     "validOrderRate": 0,
-    "totalCost": 19337.25,
+    "totalCost": 19763.74,
     "leadCost": 522.6283783783783,
     "validCost": 840.75,
     "roi": 0
@@ -507,7 +507,7 @@
     "orderValue": 389285,
     "leadOrderRate": 0.0273972602739726,
     "validOrderRate": 0.044444444444444446,
-    "totalCost": 41798.98,
+    "totalCost": 43250.72,
     "leadCost": 572.5887671232877,
     "validCost": 928.8662222222222,
     "roi": 9.313265539015546

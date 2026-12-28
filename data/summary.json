@@ -526,7 +526,7 @@
     "orderValue": 600000,
     "leadOrderRate": 0.06153846153846154,
     "validOrderRate": 0.21052631578947367,
-    "totalCost": 121123.31,
+    "totalCost": 129976.28,
     "leadCost": 1638.1956923076923,
     "validCost": 5604.353684210527,
     "roi": 5.634717069586502
@@ -564,7 +564,7 @@
     "orderValue": 600000,
     "leadOrderRate": 0.026845637583892617,
     "validOrderRate": 0.06896551724137931,
-    "totalCost": 137895.91,
+    "totalCost": 146748.88,
     "leadCost": 827.2169127516779,
     "validCost": 2125.091724137931,
     "roi": 4.867944036817234

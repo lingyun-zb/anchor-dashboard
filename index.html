@@ -256,7 +256,8 @@ td.no-edit { font-weight: 600; color: var(--text); }
   .toolbar select, .toolbar input { font-size: 14px; padding: 8px 10px; border-radius: 8px; }
 
   .quick-fill { padding: 14px; gap: 10px; border-radius: 10px; }
-  .quick-fill input.time, .quick-fill select { width: 100px; padding: 8px; }
+  .quick-fill input.time, .quick-fill select { width: 120px; padding: 8px; }
+  .year-btn { padding: 8px 14px; font-size: 13px; }
 
   .charts-grid { grid-template-columns: 1fr; gap: 12px; }
   .quarter-compare { grid-template-columns: 1fr; gap: 12px; }
@@ -1638,6 +1639,7 @@ function renderSummary() {
   
   if (!isMobile()) renderSummaryTable(data);
   else renderSummaryMobile(data);
+  updateCounts();
 }
 
 function renderSummaryKPIs(totals, selMonth) {
@@ -2246,10 +2248,10 @@ function renderQuarterly() {
           <div class="kpi-trend">${deltaStr(B.durTotal, A.durTotal)}</div>
         </div>
       </div>
-      <div class="chart-card" style="margin-bottom:18px">
+      ${isMobile() ? '' : `<div class="chart-card" style="margin-bottom:18px">
         <h3>📊 主播 ${qA} vs ${qB} 时长对比</h3>
         <canvas id="chart-quarter-duration"></canvas>
-      </div>
+      </div>`}
     `;
   } else {
     durHtml = `
@@ -2464,10 +2466,10 @@ function renderQCompare(qA, qB, A, B) {
         <div class="ac-row"><span class="ac-label">${qB} ROI</span><span class="ac-value">${bL.roi.toFixed(2)}</span></div>
       </div>
     </div>
-    <div class="charts-grid">
+    ${isMobile() ? '' : `<div class="charts-grid">
       <div class="chart-card"><h3>📊 季度指标对比</h3><canvas id="chart-quarter-radar"></canvas></div>
       <div class="chart-card"><h3>👥 主播 ${qA} vs ${qB} 对比</h3><canvas id="chart-anchor-quarter"></canvas></div>
-    </div>
+    </div>`}
   `;
 }
 

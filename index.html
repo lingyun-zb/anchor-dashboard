@@ -78,6 +78,14 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 .toolbar select:focus, .toolbar input:focus { border-color: var(--primary); outline: none; background: #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
 .toolbar input[type="number"] { width: 90px; }
 
+/* 年份切换 */
+.year-switch { display: inline-flex; align-items: center; background: rgba(37,99,235,.08); border-radius: 10px; padding: 3px; gap: 2px; }
+.year-btn { padding: 5px 13px; border: none; background: transparent; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-2); cursor: pointer; transition: all .15s; white-space: nowrap; }
+.year-btn:hover { color: var(--primary); background: rgba(255,255,255,.7); }
+.year-btn.active { background: #fff; color: var(--primary); box-shadow: 0 1px 4px rgba(37,99,235,.25); }
+.year-btn .yr-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success); margin-right: 5px; vertical-align: middle; }
+.year-empty-tip { font-size: 12px; color: var(--text-3); margin-left: 6px; }
+
 /* Quick fill panel */
 .quick-fill { background: linear-gradient(135deg, rgba(255,255,255,.85) 0%, rgba(238,242,255,.85) 100%); backdrop-filter: blur(10px); border-radius: var(--radius-md); padding: 18px 22px; margin-bottom: 18px; box-shadow: var(--shadow-card); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--border); }
 .quick-fill .qf-title { font-size: 14px; font-weight: 700; color: var(--primary); white-space: nowrap; background: rgba(37,99,235,.1); padding: 7px 12px; border-radius: 10px; }
@@ -434,6 +442,7 @@ if(sessionStorage.getItem('_gk')==='1'){
     </div>
 
     <div class="toolbar" id="toolbar-duration">
+      <div class="year-switch" id="dur-year-switch"></div>
       <label>月份：</label>
       <select id="filter-month" onchange="renderDuration()"><option value="">全部</option></select>
       <label>季度：</label>
@@ -452,6 +461,7 @@ if(sessionStorage.getItem('_gk')==='1'){
   <!-- ===== SUMMARY TAB ===== -->
   <div id="panel-summary" style="display:none">
     <div class="toolbar" id="toolbar-summary">
+      <div class="year-switch" id="sum-year-switch"></div>
       <label>月份：</label>
       <select id="summary-filter-month" onchange="renderSummary()"><option value="">全部</option></select>
       <label>主播：</label>
@@ -470,6 +480,7 @@ if(sessionStorage.getItem('_gk')==='1'){
   <!-- ===== QUARTERLY TAB ===== -->
   <div id="panel-quarterly" style="display:none">
     <div class="toolbar" id="toolbar-quarterly">
+      <div class="year-switch" id="q-year-switch"></div>
       <label>季度：</label>
       <select id="filter-quarter-compare" onchange="renderQuarterly()">
         <option value="Q1">仅 Q1（1-3月）</option>
@@ -857,6 +868,8 @@ function addDurationFromQuick() {
   let rec = { date: dateStr, anchor: anchor, time: timeStr, start_time: start, end_time: end, duration: parseFloat(dur.toFixed(2)) };
   DURATION_DATA.push(rec);
   saveDuration();
+  // 录入的日期不在当前查看年份时，自动切到对应年份，避免"录了却看不到"
+  if (durRecYear(rec) !== _durYear) _durYear = durRecYear(rec);
   populateMonthFilter();
   return rec;
 }
@@ -917,9 +930,78 @@ function parseMonthNum(mStr) {
   return m ? parseInt(m[1]) : 0;
 }
 
+// ===== YEAR HELPERS =====
+// 2026 及以前的月度记录没有 year 字段，一律视为 2026（历史数据，禁止改写）
+const BASE_YEAR = 2026;
+let _durYear = new Date().getFullYear();
+let _sumYear = new Date().getFullYear();
+let _qYear = null;
+
+function currentYear() { return new Date().getFullYear(); }
+
+// 月度记录所属年份（无 year 字段 → 2026 历史数据）
+function recYear(r) { return r && r.year ? parseInt(r.year) : BASE_YEAR; }
+// 时长记录所属年份（从 ISO 日期取年）
+function durRecYear(r) {
+  let m = String((r && r.date) || '').match(/^(\d{4})/);
+  return m ? parseInt(m[1]) : BASE_YEAR;
+}
+
+function durationYearList() {
+  let years = new Set(DURATION_DATA.map(durRecYear));
+  years.add(currentYear());
+  if (years.size === 0) years.add(BASE_YEAR);
+  return [...years].sort((a, b) => a - b);
+}
+function summaryYearList() {
+  let years = new Set(SUMMARY_DATA.map(recYear));
+  years.add(currentYear());
+  if (years.size === 0) years.add(BASE_YEAR);
+  return [...years].sort((a, b) => a - b);
+}
+
+// 渲染年份按钮组；selected 为当前选中；countFn 可选，返回该年记录数
+function renderYearSwitch(elId, years, selected, handlerName, countFn) {
+  let el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = years.map(y => {
+    let cnt = countFn ? countFn(y) : null;
+    let dot = (cnt && cnt > 0) ? '<span class="yr-dot"></span>' : '';
+    return `<button class="year-btn${y === selected ? ' active' : ''}" onclick="${handlerName}(${y})">${dot}${y}</button>`;
+  }).join('');
+}
+
+function setDurYear(y) {
+  _durYear = y;
+  document.getElementById('filter-month').value = '';
+  populateMonthFilter();
+  renderDuration();
+}
+function setSumYear(y) {
+  _sumYear = y;
+  document.getElementById('summary-filter-month').value = '';
+  populateSummaryMonthFilter();
+  renderSummary();
+}
+function setQYear(y) {
+  _qYear = y;
+  renderQuarterly();
+}
+
+// 季度分析默认年份：优先当前年份有数据，否则取有数据的最新一年
+function defaultQuarterYear() {
+  let years = summaryYearList();
+  if (years.includes(currentYear())) {
+    let has = SUMMARY_DATA.some(r => recYear(r) === currentYear() && (r.leads || r.orders || r.totalCost));
+    if (has) return currentYear();
+  }
+  let withData = years.filter(y => SUMMARY_DATA.some(r => recYear(r) === y && (r.leads || r.orders || r.totalCost)));
+  return withData.length ? Math.max(...withData) : currentYear();
+}
+
 // ===== DURATION TABLE =====
 function getFilteredDuration() {
-  let data = DURATION_DATA;
+  let data = DURATION_DATA.filter(r => durRecYear(r) === _durYear);
   let m = document.getElementById('filter-month').value;
   let q = document.getElementById('filter-quarter').value;
   let a = document.getElementById('filter-anchor').value;
@@ -944,23 +1026,27 @@ function getFilteredDuration() {
 
 function populateMonthFilter() {
   let months = new Set();
-  DURATION_DATA.forEach(r => { let m = extractMonth(r.date); if (m) months.add(m); });
+  DURATION_DATA.forEach(r => { if (durRecYear(r) === _durYear) { let m = extractMonth(r.date); if (m) months.add(m); } });
   let sel = document.getElementById('filter-month');
+  let cur = sel.value;
   sel.innerHTML = '<option value="">全部</option>';
   [...months].sort().forEach(m => {
     let opt = document.createElement('option');
     opt.value = m;
     opt.textContent = monthLabel(m);
+    if (String(m) === cur) opt.selected = true;
     sel.appendChild(opt);
   });
 }
 
 function renderDuration() {
   let data = getFilteredDuration();
+  renderYearSwitch('dur-year-switch', durationYearList(), _durYear, 'setDurYear',
+    y => DURATION_DATA.filter(r => durRecYear(r) === y).length);
   if (isMobile()) return renderDurationMobile(data);
   
-  let currentMonth = String(new Date().getMonth() + 1);
-  let currentYear = new Date().getFullYear();
+  let isThisYear = _durYear === currentYear();
+  let currentMonth = isThisYear ? String(new Date().getMonth() + 1) : '';
   
   // Group by month
   let grouped = {};
@@ -990,7 +1076,10 @@ function renderDuration() {
   }
   
   if (data.length === 0) {
-    html += `<div class="empty-state"><p>暂无数据</p></div>`;
+    let hint = _durYear === currentYear()
+      ? '还没有记录，用上方「⚡ 快速录入」开始记录新的一年吧'
+      : `${_durYear} 年暂无直播记录`;
+    html += `<div class="empty-state"><p>${hint}</p></div>`;
   } else {
     html += buildMonthSections(grouped, monthKeys, currentMonth, allExpanded);
   }
@@ -1106,13 +1195,16 @@ function scrollToCurrentMonth() {
 function renderDurationMobile(data) {
   let c = document.getElementById('table-duration');
   if (data.length === 0) {
-    c.innerHTML = '<div class="mob-empty">暂无数据</div>';
+    let hint = _durYear === currentYear()
+      ? '还没有记录，用上方「⚡ 快速录入」开始记录新的一年吧'
+      : `${_durYear} 年暂无直播记录`;
+    c.innerHTML = `<div class="mob-empty">${hint}</div>`;
     renderDurationCompare();
     updateCounts();
     return;
   }
   
-  let currentMonth = String(new Date().getMonth() + 1);
+  let currentMonth = _durYear === currentYear() ? String(new Date().getMonth() + 1) : '';
   
   // Group by month
   let grouped = {};
@@ -1186,6 +1278,7 @@ function renderDurationCompare() {
   // Aggregate: group by month + anchor
   let monthMap = {}; // { '4': { xiao: 0, liu: 0 }, ... }
   DURATION_DATA.forEach(r => {
+    if (durRecYear(r) !== _durYear) return;
     let m = extractMonth(r.date);
     if (!m) return;
     if (!monthMap[m]) monthMap[m] = { xiao: 0, liu: 0 };
@@ -1334,34 +1427,41 @@ function parseDateToYMD(dateStr, defaultYear) {
   return null;
 }
 
-function ensureMonthData(monthNum) {
+function ensureMonthData(monthNum, year) {
+  let y = year == null ? BASE_YEAR : year;
   let label = monthNum + '月';
   ['潇潇', '六六', '总计'].forEach(anchor => {
-    let exists = SUMMARY_DATA.find(r => parseMonthNum(r.month) === monthNum && r.anchor === anchor);
-    if (!exists) SUMMARY_DATA.push({"month": label, "anchor": anchor, "leads": 0, "validLeads": 0, "validRate": 0, "totalReceipts": 0, "storeVisits": 0, "leadToStore": 0, "validToStore": 0, "orders": 0, "orderValue": 0, "leadOrderRate": 0, "validOrderRate": 0, "totalCost": 0, "leadCost": 0, "validCost": 0, "roi": 0});
+    let exists = SUMMARY_DATA.find(r => recYear(r) === y && parseMonthNum(r.month) === monthNum && r.anchor === anchor);
+    if (!exists) {
+      let rec = {"month": label, "anchor": anchor, "leads": 0, "validLeads": 0, "validRate": 0, "totalReceipts": 0, "storeVisits": 0, "leadToStore": 0, "validToStore": 0, "orders": 0, "orderValue": 0, "leadOrderRate": 0, "validOrderRate": 0, "totalCost": 0, "leadCost": 0, "validCost": 0, "roi": 0};
+      // 仅新年份写入 year 字段；2026 历史记录保持原样（不写 year，视为 2026）
+      if (y !== BASE_YEAR) rec.year = y;
+      SUMMARY_DATA.push(rec);
+    }
   });
 }
 
-function ensureAugustData() { ensureMonthData(8); }
+function ensureAugustData() { ensureMonthData(8, BASE_YEAR); }
 
-// 添加新月份（弹出选择框）
+// 添加新月份（弹出选择框）——加到当前选中的年份
 function addSummaryMonth() {
+  let y = _sumYear;
   let existingMonths = new Set();
-  SUMMARY_DATA.forEach(r => { let m = parseMonthNum(r.month); if (m) existingMonths.add(m); });
+  SUMMARY_DATA.forEach(r => { if (recYear(r) === y) { let m = parseMonthNum(r.month); if (m) existingMonths.add(m); } });
   let available = [];
   for (let i = 1; i <= 12; i++) { if (!existingMonths.has(i)) available.push(i); }
-  if (available.length === 0) { toast('1-12月已全部添加'); return; }
+  if (available.length === 0) { toast(`${y} 年 1-12月已全部添加`); return; }
   let hint = available.map(m => m + '月').join('、');
-  let input = prompt('请输入要添加的月份（数字1-12）\n可添加：' + hint, available[0]);
+  let input = prompt(`请选择 ${y} 年要添加的月份（数字1-12）\n可添加：` + hint, available[0]);
   if (!input) return;
   let m = parseInt(input);
   if (isNaN(m) || m < 1 || m > 12) { toast('请输入1-12的数字'); return; }
-  if (existingMonths.has(m)) { toast(m + '月数据已存在'); return; }
-  ensureMonthData(m);
+  if (existingMonths.has(m)) { toast(`${y} 年 ${m}月数据已存在`); return; }
+  ensureMonthData(m, y);
   saveSummary();
   populateSummaryMonthFilter();
   renderSummary();
-  toast(m + '月已添加，直接在表格中填写数据即可');
+  toast(`${y} 年 ${m}月已添加，直接在表格中填写数据即可`);
 }
 
 // Auto-calculate duration and time string from start_time / end_time
@@ -1424,9 +1524,9 @@ function updateCounts() {
   let filtered = getFilteredDuration();
   let totalH = filtered.reduce((s, r) => s + (r.duration||0), 0);
   let dc = document.getElementById('duration-count');
-  if (dc) dc.textContent = `${filtered.length} 条记录 · 合计 ${totalH.toFixed(1)}h`;
+  if (dc) dc.textContent = `${_durYear} 年 · ${filtered.length} 条记录 · 合计 ${totalH.toFixed(1)}h`;
   let sc = document.getElementById('summary-count');
-  if (sc) sc.textContent = `${SUMMARY_DATA.length} 条汇总`;
+  if (sc) sc.textContent = `${_sumYear} 年 · ${SUMMARY_DATA.filter(r => recYear(r) === _sumYear).length} 条汇总`;
 }
 
 // ===== SUMMARY =====
@@ -1458,10 +1558,10 @@ function fmtVal(v, fmt) {
 }
 
 function getFilteredSummary() {
-  let data = SUMMARY_DATA.slice();
+  let data = SUMMARY_DATA.filter(r => recYear(r) === _sumYear);
   let m = document.getElementById('summary-filter-month').value;
   let a = document.getElementById('filter-summary-anchor').value;
-  if (m) data = data.filter(r => r.month.includes(m));
+  if (m) data = data.filter(r => parseMonthNum(r.month) === parseInt(m));
   if (a) data = data.filter(r => r.anchor === a);
   // Sort by month, then anchor order: 潇潇 -> 六六 -> 总计
   const anchorOrder = { '潇潇': 0, '六六': 1, '总计': 2 };
@@ -1476,7 +1576,7 @@ function getFilteredSummary() {
 
 function populateSummaryMonthFilter() {
   let months = new Set();
-  SUMMARY_DATA.forEach(r => { let m = parseMonthNum(r.month); if (m) months.add(m); });
+  SUMMARY_DATA.forEach(r => { if (recYear(r) === _sumYear) { let m = parseMonthNum(r.month); if (m) months.add(m); } });
   let sel = document.getElementById('summary-filter-month');
   let cur = sel.value;
   sel.innerHTML = '<option value="">全部</option>';
@@ -1489,26 +1589,48 @@ function populateSummaryMonthFilter() {
   });
 }
 
-function getMonthlyTotals() {
-  // Returns array of {month: "4月", leads: N, orders: N, ...} for totals only
-  let totals = SUMMARY_DATA.filter(r => r.anchor === '总计');
-  return totals.sort((a,b) => parseMonthNum(a.month) - parseMonthNum(b.month));
+function getMonthlyTotals(year) {
+  // 返回该年份每月的合计（按月聚合主播行，兼容 1-3 月没有"总计"行的早期月份）
+  let y = year == null ? _sumYear : year;
+  let rows = SUMMARY_DATA.filter(r => recYear(r) === y);
+  let byMonth = {};
+  let numKeys = ['leads','validLeads','totalReceipts','storeVisits','orders','orderValue','totalCost'];
+  rows.forEach(r => {
+    let m = parseMonthNum(r.month);
+    if (!m) return;
+    if (!byMonth[m]) byMonth[m] = { month: monthLabel(m), hasAnchor: false, leads:0, validLeads:0, totalReceipts:0, storeVisits:0, orders:0, orderValue:0, totalCost:0 };
+    if (r.anchor === '总计') return;
+    byMonth[m].hasAnchor = true;
+    numKeys.forEach(k => byMonth[m][k] += (r[k] || 0));
+  });
+  // 只有总计行的月份，退回使用总计行
+  rows.filter(r => r.anchor === '总计').forEach(r => {
+    let m = parseMonthNum(r.month);
+    if (!m || !byMonth[m] || byMonth[m].hasAnchor) return;
+    numKeys.forEach(k => byMonth[m][k] += (r[k] || 0));
+  });
+  let arr = Object.keys(byMonth).map(k => byMonth[k]);
+  arr.forEach(t => { t.roi = t.totalCost > 0 ? t.orderValue / t.totalCost : 0; });
+  return arr.sort((a,b) => parseMonthNum(a.month) - parseMonthNum(b.month));
 }
 
-function getAnchorMonthly(anchorName) {
-  return SUMMARY_DATA.filter(r => r.anchor === anchorName).sort((a,b) => parseMonthNum(a.month) - parseMonthNum(b.month));
+function getAnchorMonthly(anchorName, year) {
+  let y = year == null ? _sumYear : year;
+  return SUMMARY_DATA.filter(r => r.anchor === anchorName && recYear(r) === y).sort((a,b) => parseMonthNum(a.month) - parseMonthNum(b.month));
 }
 
 function renderSummary() {
+  renderYearSwitch('sum-year-switch', summaryYearList(), _sumYear, 'setSumYear',
+    y => SUMMARY_DATA.filter(r => recYear(r) === y && r.anchor === '总计').length);
   let data = getFilteredSummary();
   let selM = document.getElementById('summary-filter-month').value;
   
   // KPI cards - show based on filter
   let totals;
   if (selM) {
-    totals = data.filter(r => r.anchor === '总计');
+    totals = getMonthlyTotals(_sumYear).filter(t => parseMonthNum(t.month) === parseInt(selM));
   } else {
-    totals = getMonthlyTotals();
+    totals = getMonthlyTotals(_sumYear);
   }
   
   renderSummaryKPIs(totals, selM);
@@ -1533,10 +1655,12 @@ function renderSummaryKPIs(totals, selMonth) {
   let trendHtml = '';
   if (selMonth) {
     let mNum = parseInt(selMonth);
-    let prevM = SUMMARY_DATA.find(r => r.month.includes(String(mNum-1)) && r.anchor === '总计');
-    if (prevM) {
-      let ld = prevM.leads > 0 && totalLeads > 0 ? ((totalLeads - prevM.leads)/prevM.leads*100).toFixed(0) : null;
-      let od = prevM.orders > 0 && totalOrders > 0 ? ((totalOrders - prevM.orders)/prevM.orders*100).toFixed(0) : null;
+    // 1月环比看上一年的12月；其他月份看同年上一月
+    let prevYear = mNum === 1 ? _sumYear - 1 : _sumYear;
+    let prevMonthNum = mNum === 1 ? 12 : mNum - 1;
+    let prevM = SUMMARY_DATA.find(r => recYear(r) === prevYear && parseMonthNum(r.month) === prevMonthNum && r.anchor === '总计');
+    if (prevM && (prevM.leads > 0 || prevM.orders > 0)) {
+      let ld = prevM.leads > 0 ? ((totalLeads - prevM.leads)/prevM.leads*100).toFixed(0) : null;
       trendHtml = `<span style="font-size:11px;color:#888;margin-left:8px">环比上月 ${ld!==null?(ld>=0?'↑'+ld+'%':'↓'+Math.abs(ld)+'%'):'--'}</span>`;
     }
   }
@@ -1661,7 +1785,10 @@ function renderSummaryCharts() {
 
 function renderSummaryTable(data) {
   if (data.length === 0) {
-    document.getElementById('table-summary').innerHTML = '<div class="empty-state"><p>暂无数据</p></div>';
+    let hint = _sumYear === currentYear()
+      ? '还没有数据，点右上角「＋ 添加月份」开始录入新的一年'
+      : `${_sumYear} 年暂无数据`;
+    document.getElementById('table-summary').innerHTML = `<div class="empty-state"><p>${hint}</p></div>`;
     return;
   }
   
@@ -1677,12 +1804,13 @@ function renderSummaryTable(data) {
   });
   
   let monthKeys = Object.keys(monthGroups).map(Number).sort((a,b) => a - b);
-  let allExpanded = true;
+  // 非当前年份（历史数据）默认折叠，方便查看 2026 历史；当前年份默认展开
+  let allExpanded = _sumYear === currentYear();
   
   let html = '';
   monthKeys.forEach(monthNum => {
     let rows = monthGroups[monthNum];
-    let isCurrent = monthNum === currentMonth;
+    let isCurrent = (_sumYear === currentYear() && monthNum === currentMonth);
     let show = isCurrent || allExpanded;
 
     // 修复 bug：calc 字段在渲染时即时计算（不依赖 storage 里可能是 0 的占位值）
@@ -1754,15 +1882,16 @@ function renderSummaryTable(data) {
   });
   
   // ===== Yearly total section =====
-  html += buildYearlyTotalSection();
+  html += buildYearlyTotalSection(_sumYear);
 
   document.getElementById('table-summary').innerHTML = html;
   updateSummaryToggleBtn();
 }
 
-function buildYearlyTotalSection() {
-  // Compute yearly totals from ALL SUMMARY_DATA, grouped by anchor
-  let allData = SUMMARY_DATA.slice();
+function buildYearlyTotalSection(year) {
+  // Compute yearly totals for the selected year only (历史年份数据互不混合)
+  let y = year == null ? _sumYear : year;
+  let allData = SUMMARY_DATA.filter(r => recYear(r) === y);
   let anchors = ['潇潇', '六六', '总计'];
 
   let computed = {};
@@ -1821,7 +1950,7 @@ function buildYearlyTotalSection() {
   let html = `<div class="yearly-total-section">
     <div class="yearly-total-header" onclick="toggleYearlyTotal(this)" data-expanded="1">
       <span class="arrow">▼</span>
-      <span>📊 全年合计</span>
+      <span>📊 ${y} 年合计</span>
       <span class="y-badge">${anchors.filter(a => computed[a]).length} 位</span>
       <span class="y-summary">
         <span class="y-summary-item">总线索 <b>${totalLeads}</b></span>
@@ -2009,9 +2138,10 @@ function updateSummary(input) {
   updateSummaryCalc(idx);
   // Recalc totals
   let month = r.month;
-  let totalIdx = SUMMARY_DATA.findIndex(tr => tr.month === month && tr.anchor === '总计');
+  let recY = recYear(r);
+  let totalIdx = SUMMARY_DATA.findIndex(tr => recYear(tr) === recY && tr.month === month && tr.anchor === '总计');
   if (totalIdx >= 0) {
-    let rows = SUMMARY_DATA.filter(tr => tr.month === month && tr.anchor !== '总计');
+    let rows = SUMMARY_DATA.filter(tr => recYear(tr) === recY && tr.month === month && tr.anchor !== '总计');
     let t = SUMMARY_DATA[totalIdx];
     t.leads=0; t.validLeads=0; t.totalReceipts=0; t.storeVisits=0; t.orders=0; t.orderValue=0; t.totalCost=0;
     rows.forEach(rr => {
@@ -2038,24 +2168,22 @@ function getQuarterLabel(q) {
 }
 
 function renderQuarterly() {
+  if (_qYear == null) _qYear = defaultQuarterYear();
+  renderYearSwitch('q-year-switch', summaryYearList(), _qYear, 'setQYear',
+    y => SUMMARY_DATA.filter(r => recYear(r) === y && r.anchor === '总计').length);
   let mode = document.getElementById('filter-quarter-compare').value;
   let c = document.getElementById('quarterly-content');
   
-  let q1Months = getQuarterMonths('Q1');
-  let q2Months = getQuarterMonths('Q2');
-  let q3Months = getQuarterMonths('Q3');
-  let q4Months = getQuarterMonths('Q4');
-  
-  // 一次性算全 4 个季度的数据
+  // 一次性算全 4 个季度的数据（限定当前选中年份，避免跨年混算）
   let Q = {};
   ['Q1','Q2','Q3','Q4'].forEach(q => {
     let ms = getQuarterMonths(q);
     Q[q] = {
-      total: aggregateQuarter(ms, q),
-      xiao: aggregateQuarterAnchor(ms, q, '潇潇'),
-      liu: aggregateQuarterAnchor(ms, q, '六六'),
-      durXiao: aggregateAnchorQuarterDuration(ms, '潇潇'),
-      durLiu: aggregateAnchorQuarterDuration(ms, '六六'),
+      total: aggregateQuarter(ms, q, _qYear),
+      xiao: aggregateQuarterAnchor(ms, q, '潇潇', _qYear),
+      liu: aggregateQuarterAnchor(ms, q, '六六', _qYear),
+      durXiao: aggregateAnchorQuarterDuration(ms, '潇潇', _qYear),
+      durLiu: aggregateAnchorQuarterDuration(ms, '六六', _qYear),
     };
     Q[q].durTotal = Q[q].durXiao + Q[q].durLiu;
   });
@@ -2070,8 +2198,15 @@ function renderQuarterly() {
   }
   
   let A = Q[qA], B = Q[qB];
-  let aLabel = getQuarterLabel(qA);
-  let bLabel = getQuarterLabel(qB);
+  let aLabel = `${getQuarterLabel(qA)} · ${_qYear}`;
+  let bLabel = `${getQuarterLabel(qB)} · ${_qYear}`;
+  
+  // 该年份整体没有数据时，给出明确提示而不是一屏 0
+  let yearHasData = SUMMARY_DATA.some(r => recYear(r) === _qYear && ((r.leads||0) + (r.orders||0) + (r.totalCost||0) > 0));
+  if (!yearHasData) {
+    c.innerHTML = `<div class="empty-state"><p>${_qYear} 年暂无季度数据，先在「月度数据」录入后这里会自动生成</p></div>`;
+    return;
+  }
   
   // 时长 section
   let durHtml;
@@ -2190,12 +2325,13 @@ function renderQuarterCharts(a, b, aX, bX, aL, bL, qA, qB) {
   });
 }
 
-function aggregateQuarter(months, label) {
+function aggregateQuarter(months, label, year) {
   let monthNums = months.map(m => parseInt(m));
-  let rows = SUMMARY_DATA.filter(r => r.anchor === '总计' && monthNums.some(m => parseMonthNum(r.month) === m));
+  let y = year == null ? _qYear : year;
+  let rows = SUMMARY_DATA.filter(r => recYear(r) === y && r.anchor === '总计' && monthNums.some(m => parseMonthNum(r.month) === m));
   let useAnchorRows = rows.length === 0;
   if (useAnchorRows) {
-    rows = SUMMARY_DATA.filter(r => r.anchor !== '总计' && monthNums.some(m => parseMonthNum(r.month) === m));
+    rows = SUMMARY_DATA.filter(r => recYear(r) === y && r.anchor !== '总计' && monthNums.some(m => parseMonthNum(r.month) === m));
   }
   let t = { leads:0, validLeads:0, totalReceipts:0, storeVisits:0, orders:0, orderValue:0, totalCost:0,
     validRate:0, leadToStore:0, leadOrderRate:0, leadCost:0, validToStore:0, validOrderRate:0, validCost:0, roi:0 };
@@ -2210,9 +2346,10 @@ function aggregateQuarter(months, label) {
   return t;
 }
 
-function aggregateQuarterAnchor(months, label, anchor) {
+function aggregateQuarterAnchor(months, label, anchor, year) {
   let monthNums = months.map(m => parseInt(m));
-  let rows = SUMMARY_DATA.filter(r => r.anchor === anchor && monthNums.some(m => parseMonthNum(r.month) === m));
+  let y = year == null ? _qYear : year;
+  let rows = SUMMARY_DATA.filter(r => recYear(r) === y && r.anchor === anchor && monthNums.some(m => parseMonthNum(r.month) === m));
   let t = { leads:0, validLeads:0, totalReceipts:0, storeVisits:0, orders:0, orderValue:0, totalCost:0,
     validRate:0, leadToStore:0, leadOrderRate:0, leadCost:0, validToStore:0, validOrderRate:0, validCost:0, roi:0 };
   rows.forEach(r => {
@@ -2226,10 +2363,12 @@ function aggregateQuarterAnchor(months, label, anchor) {
 }
 
 // 按季度月份聚合某主播的直播总时长（与时长 tab 口径一致，复用 extractMonth）
-function aggregateAnchorQuarterDuration(months, anchor) {
+function aggregateAnchorQuarterDuration(months, anchor, year) {
   let monthNums = months.map(m => parseInt(m));
+  let y = year == null ? _qYear : year;
   let total = 0;
   DURATION_DATA.forEach(r => {
+    if (durRecYear(r) !== y) return;
     if (anchor && r.anchor !== anchor) return;
     let mo = extractMonth(r.date);
     if (monthNums.includes(mo)) total += (r.duration || 0);
